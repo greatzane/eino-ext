@@ -16,6 +16,12 @@
 
 package openai
 
+import (
+	"net/http"
+	"net/url"
+	"strings"
+)
+
 func dereferenceOrZero[T any](v *T) T {
 	if v == nil {
 		var t T
@@ -31,4 +37,25 @@ func dereferenceOrDefault[T any](v *T, d T) T {
 	}
 
 	return *v
+}
+
+// customRoundTripper wraps a RoundTripper to handle special URL cases
+type customRoundTripper struct {
+	base          http.RoundTripper
+	customURL     string
+	isCompleteURL bool
+}
+
+func (c *customRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if c.isCompleteURL && (strings.Contains(req.URL.Path, "/chat/completions") || strings.Contains(req.URL.Path, "/embeddings")) {
+		// Replace the full URL with our custom URL when it's an OpenAI API request
+		customURL, err := url.Parse(c.customURL)
+		if err != nil {
+			return nil, err
+		}
+		// Preserve the original query parameters and headers
+		customURL.RawQuery = req.URL.RawQuery
+		req.URL = customURL
+	}
+	return c.base.RoundTrip(req)
 }

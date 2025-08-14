@@ -23,6 +23,7 @@ import (
 	"io"
 	"net/http"
 	"runtime/debug"
+	"strings"
 
 	"github.com/cloudwego/eino/callbacks"
 	"github.com/cloudwego/eino/components/model"
@@ -184,13 +185,40 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 	} else {
 		clientConf = openai.DefaultConfig(config.APIKey)
 		if len(config.BaseURL) > 0 {
-			clientConf.BaseURL = config.BaseURL
+			baseURL := config.BaseURL
+			// If URL ends with #, remove it and treat as complete endpoint
+			if strings.HasSuffix(baseURL, "#") {
+				baseURL = strings.TrimSuffix(baseURL, "#")
+				// Create a custom HTTP client with RoundTripper that handles complete URLs
+				httpClient := config.HTTPClient
+				if httpClient == nil {
+					httpClient = http.DefaultClient
+				}
+				transport := httpClient.Transport
+				if transport == nil {
+					transport = http.DefaultTransport
+				}
+				customClient := &http.Client{
+					Transport: &customRoundTripper{
+						base:          transport,
+						customURL:     baseURL,
+						isCompleteURL: true,
+					},
+					CheckRedirect: httpClient.CheckRedirect,
+					Jar:           httpClient.Jar,
+					Timeout:       httpClient.Timeout,
+				}
+				clientConf.HTTPClient = customClient
+			}
+			clientConf.BaseURL = baseURL
 		}
 	}
 
-	clientConf.HTTPClient = config.HTTPClient
 	if clientConf.HTTPClient == nil {
-		clientConf.HTTPClient = http.DefaultClient
+		clientConf.HTTPClient = config.HTTPClient
+		if clientConf.HTTPClient == nil {
+			clientConf.HTTPClient = http.DefaultClient
+		}
 	}
 
 	return &Client{
