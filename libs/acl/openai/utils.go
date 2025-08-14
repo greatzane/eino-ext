@@ -47,6 +47,9 @@ type customRoundTripper struct {
 }
 
 func (c *customRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	fmt.Printf(">>>[DEBUG] Original URL: %s\n", req.URL.String())
+    fmt.Printf(">>>[DEBUG] customURL: %s, isCompleteURL: %t\n", c.customURL, c.isCompleteURL)
+
 	if c.isCompleteURL && (strings.Contains(req.URL.Path, "/chat/completions") || strings.Contains(req.URL.Path, "/embeddings")) {
 		// Replace the full URL with our custom URL when it's an OpenAI API request
 		customURL, err := url.Parse(c.customURL)
@@ -55,6 +58,7 @@ func (c *customRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		}
 		// Preserve the original query parameters and headers
 		customURL.RawQuery = req.URL.RawQuery
+		fmt.Printf(">>>[DEBUG] Replaced URL: %s\n", customURL.String())
 		req.URL = customURL
 	}
 	return c.base.RoundTrip(req)
